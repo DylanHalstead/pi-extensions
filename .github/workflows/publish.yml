@@ -37,6 +37,7 @@ jobs:
             exit 1
           fi
           extension="${BASH_REMATCH[1]}"
+          title="$(awk -F- '{ for (i = 1; i <= NF; i++) $i = toupper(substr($i, 1, 1)) substr($i, 2); print }' <<< "$extension")"
           directory="extensions/$extension"
           package="$(jq -er '.name | strings' "$directory/package.json")"
           version="$(jq -er '.version | strings' "$directory/package.json")"
@@ -49,6 +50,7 @@ jobs:
             echo "directory=$directory"
             echo "package=$package"
             echo "version=$version"
+            echo "title=$title"
           } >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -94,7 +96,7 @@ jobs:
                 exit 1
               fi
               echo "exists=true" >> "$GITHUB_OUTPUT"
-              echo "Exact artifact already published; completing the GitHub Release"
+              echo "Exact artifact already registered; skipping npm publish"
               ;;
             *)
               echo "::error::Could not check npm: HTTP $status"
@@ -105,6 +107,29 @@ jobs:
         if: steps.registry.outputs.exists == 'false'
         shell: bash
         run: npm publish "$RUNNER_TEMP/package.tgz" --access public --provenance
+      - name: Verify npm download
+        timeout-minutes: 10
+        shell: bash
+        env:
+          PACKAGE: ${{ steps.release.outputs.package }}
+          VERSION: ${{ steps.release.outputs.version }}
+          INTEGRITY: ${{ steps.artifact.outputs.integrity }}
+        run: |
+          set -euo pipefail
+          # npm can list a new version before its tarball is downloadable.
+          url="https://registry.npmjs.org/$PACKAGE/-/${PACKAGE##*/}-$VERSION.tgz"
+          download="$RUNNER_TEMP/npm-download.tgz"
+          if ! curl --fail --silent --show-error --location --connect-timeout 10 --max-time 30 \
+            --retry 32 --retry-delay 15 --retry-max-time 480 --retry-all-errors \
+            --output "$download" "$url"; then
+            echo "::error::Could not download $PACKAGE@$VERSION from npm. Rerun this workflow to retry verification."
+            exit 1
+          fi
+          downloaded_integrity="sha512-$(openssl dgst -sha512 -binary "$download" | openssl base64 -A)"
+          if [[ "$downloaded_integrity" != "$INTEGRITY" ]]; then
+            echo "::error::Downloaded tarball for $PACKAGE@$VERSION does not match the packed artifact"
+            exit 1
+          fi
       - name: Create GitHub Release
         shell: bash
         env:
@@ -112,9 +137,10 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
           PACKAGE: ${{ steps.release.outputs.package }}
           VERSION: ${{ steps.release.outputs.version }}
+          TITLE: ${{ steps.release.outputs.title }}
         run: |
           if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
-              --title "$PACKAGE $VERSION" --latest=false \
+              --title "$TITLE v$VERSION" --latest=false \
               --notes "Published [$PACKAGE@$VERSION](https://www.npmjs.com/package/$PACKAGE/v/$VERSION) to npm."
           fi

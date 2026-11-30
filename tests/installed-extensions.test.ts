@@ -3,7 +3,7 @@ import { globSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { beforeAll, it } from "vite-plus/test";
+import { beforeAll, expect, it } from "vite-plus/test";
 import { expectPackagedExtensionToLoad } from "./helpers/installed-extension.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -24,6 +24,8 @@ it.each(globSync("extensions/*/package.json", { cwd: root }))(
         ["--dir", dirname(manifestFile), "pack", "--ignore-scripts", "--out", tarball],
         { cwd: root, stdio: ["ignore", "pipe", "pipe"] },
       );
+      const files = execFileSync("tar", ["-tzf", tarball], { encoding: "utf8" }).split("\n");
+      expect(files).toContain("package/CHANGELOG.md");
       await expectPackagedExtensionToLoad(tarball, name);
     } finally {
       rmSync(directory, { recursive: true, force: true });

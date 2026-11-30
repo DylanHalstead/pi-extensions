@@ -14,6 +14,8 @@ make sure I truely want to do this.
 pi install npm:@dylanhalstead/pi-model-switch-guard
 ```
 
+See the [changelog](CHANGELOG.md) for release history.
+
 ## Usage
 
 Select models freely before the first turn starts. After that, changing models

@@ -13,6 +13,8 @@ search, so I don't have to remember the file's path.
 pi install npm:@dylanhalstead/pi-inline-skills
 ```
 
+See the [changelog](CHANGELOG.md) for release history.
+
 ## Usage
 
 ```text
